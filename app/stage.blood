@@ -28,14 +28,14 @@ fn Watch.lap(mut w: Watch, k: u64) needs { kilat.media.Pipe } { let now = kilat.
 fn Watch.tell(w: Watch) -> str { let v: str = "spent"; for i in 0..9u64 { v.push(" ${DUTIES[i]} ${w.spent[i] / 1000}") }; v }
 
 /// Where the font pack is: named by KILAT_FONTS, or next to the program, or one folder up as in a checkout.
-fn font_pack() -> str needs { std.sys.Fs, std.sys.Env } {
+fn font_pack() -> str needs { std.sys.Fs, std.sys.Env, kilat.js.Vm } {
     let named = std.sys.Env.var("KILAT_FONTS") ?? ""
     if named != "" { return named }
     let dir = home()
     if (try std.sys.Fs.exists("$dir/fonts")).ok() ?? false { "$dir/fonts" } else { "$dir/../fonts" }
 }
 /// The folder of the program.
-fn home() -> str needs { std.sys.Fs } { folder_of((try std.sys.Fs.read_link("/proc/self/exe")).ok() ?? "") }
+fn home() -> str needs { kilat.js.Vm } { folder_of(kilat.js.program()) }
 
 /// The page, ready to be moved through time. `before` is a script that runs ahead of everything else.
 fn open_page(file: str, prelude: str, full: bool, before: str, scale: f64, clear: bool) -> kilat.dom.Page needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.Tasks, kilat.js.Vm, kilat.media.Pipe, kilat.gl.Gl } fails { std.sys.IoError } {

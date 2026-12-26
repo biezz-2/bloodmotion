@@ -1,0 +1,6 @@
+#!/bin/bash
+# pages-hold: after tools/pages on a machine of GitHub. Fails when a page fell below what tests/pages.txt says. Other processors move a number a little, so a fall of 0.002 passes.
+cd "$(dirname "$0")/.."
+# Their pictures show fonts that were installed by hand where Chrome made them: Unbounded and Plus Jakarta Sans.
+free="fonts-of-the-user letters-of-a-drawing-in-a-layer font-families font-fallback text-lines"
+awk -v free="$free" 'BEGIN { split(free, f, " "); for (i in f) skip[f[i]] = 1 } NR==FNR { was[$1] = $2; next } ($1 in was) && !($1 in skip) { n++; if ($2 < was[$1] - .002) { bad++; print "fell:", $1, was[$1], "->", $2 } } END { print n + 0, "pages looked at,", bad + 0, "fell"; exit bad > 0 || n < 200 }' tests/pages.txt out/pages.txt

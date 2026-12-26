@@ -1,0 +1,11 @@
+name: ci
+on:
+  push: { branches: [dev, 'try/**'] }
+  pull_request: { branches: [dev, main] }
+  workflow_dispatch: {}
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  all:
+    if: github.repository == 'bikinmotion/bloodmotion'
+    uses: ./.github/workflows/build.yml

@@ -3,7 +3,7 @@
 #include <JavaScriptCore/JavaScript.h>
 #include <dlfcn.h>
 #include <fcntl.h>
-#include <malloc.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -14,10 +14,18 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#include <mach-o/dyld.h>
+#else
+#include <malloc.h>
+#endif
 #include "swap.h"
 
+#ifndef __APPLE__
 /* Pictures come and go with every frame. Kept in the heap they do not cost a trip to the system and fresh pages each time. */
 __attribute__((constructor)) static void keep_memory(void) { mallopt(M_MMAP_THRESHOLD, 32 << 20); mallopt(M_TRIM_THRESHOLD, 512 << 20); mallopt(M_TOP_PAD, 16 << 20); }
+#endif
 
 #define MAX_ARGS 12
 #define STACK_BYTES (32u << 20)
@@ -38,12 +46,29 @@ static char *err;
 static size_t err_len;
 
 /* The engine asks which stack its thread runs on once. Scripts run on a stack of our own, so that is the answer it needs. */
+#ifdef __APPLE__
+void kjs_stack_is(char *top, size_t n); /* stack.c */
+#else
 int pthread_getattr_np(pthread_t t, pthread_attr_t *a) {
     static int (*real)(pthread_t, pthread_attr_t *);
     if (!real) real = (int (*)(pthread_t, pthread_attr_t *))dlsym(RTLD_NEXT, "pthread_getattr_np");
     int r = real(t, a);
     if (!r && inside && pthread_equal(t, pthread_self())) pthread_attr_setstack(a, stack, STACK_BYTES);
     return r;
+}
+#endif
+
+/* Where this program lies, with every link followed. Gives the length, or 0. */
+uint64_t kjs_program(char *out, size_t n) {
+    char at[4200], real[PATH_MAX];
+#ifdef __APPLE__
+    uint32_t room = sizeof at; if (_NSGetExecutablePath(at, &room)) return 0;
+#else
+    strcpy(at, "/proc/self/exe");
+#endif
+    if (!realpath(at, real)) return 0;
+    size_t k = strlen(real); if (k > n) return 0;
+    memcpy(out, real, k); return k;
 }
 
 static void to_utf8(int i, JSStringRef s) {
@@ -160,22 +185,35 @@ __attribute__((constructor)) static void settings(void) {
    start the program again, with the words `--seat <number>` in place of `--crew <n>`. */
 static pid_t copies[256]; static int n_copies;
 static void begin_anew(int seat) {
-    static char words[1 << 20], number[16]; static char *list[8192]; int n = 0, crew = 0;
-    FILE *f = fopen("/proc/self/cmdline", "r"); size_t size = f ? fread(words, 1, sizeof words - 1, f) : 0;
+    static char number[16], self[PATH_MAX + 1]; static char *list[8192]; int n = 0, crew = 0;
+#ifdef __APPLE__
+    char **words = *_NSGetArgv();
+#else
+    static char text[1 << 20], *words[8192]; int k = 0;
+    FILE *f = fopen("/proc/self/cmdline", "r"); size_t size = f ? fread(text, 1, sizeof text - 1, f) : 0;
+    for (char *w = text; w < text + size && k < 8191; w += strlen(w) + 1) words[k++] = w;
+#endif
     snprintf(number, sizeof number, "%d", seat);
-    for (char *w = words; w < words + size && n < 8191; w += strlen(w) + 1) {
+    for (int i = 0; words[i] && n < 8191; i++) {
+        char *w = words[i];
         if (crew) { crew = 0; list[n++] = number; } else if (!strcmp(w, "--crew")) { crew = 1; list[n++] = "--seat"; } else if (strcmp(w, "--first")) list[n++] = w;
     }
-    execv("/proc/self/exe", list);
+    if (kjs_program(self, PATH_MAX)) execv(self, list);
     _exit(127);
 }
+#ifndef __APPLE__
 /* A copy has none of the threads that libraries started, so nobody may wait for them at the end. */
 static void leave_now(int how, void *x) { (void)x; fflush(NULL); _exit(how); }
+#endif
 int32_t kjs_split(int32_t n, int32_t anew) {
     fflush(NULL);
     for (int i = 0; i < n && n_copies < 256; i++) {
         pid_t p = fork();
-        if (p == 0) { n_copies = 0; if (anew) begin_anew(i); on_exit(leave_now, NULL); return i + 1; }
+        if (p == 0) { n_copies = 0; if (anew) begin_anew(i);
+#ifndef __APPLE__
+            on_exit(leave_now, NULL);
+#endif
+            return i + 1; }
         if (p < 0) return i ? 0 : -1;
         copies[n_copies++] = p;
     }
@@ -242,7 +280,11 @@ static void script_main(void) {
     to_host();
 }
 
+#ifdef __APPLE__
+static int32_t go(void) { kjs_stack_is(stack + STACK_BYTES, STACK_BYTES); to_script(); kjs_stack_is(NULL, 0); return status; }
+#else
 static int32_t go(void) { inside = 1; to_script(); inside = 0; return status; }
+#endif
 
 /* A new page gets a world of its own. */
 void kjs_open(void) {

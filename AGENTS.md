@@ -50,7 +50,8 @@ Run them from anywhere. They find their own checkout, so each git worktree has i
 | `tools/exact [film.mp4...]` | whether every picture a decoder makes of our H.264 is the one the encoder reckoned with, on 72 made up clips. `SECOND=<program>` adds another decoder: ffmpeg forgives streams that others refuse | 1 min |
 | `tools/crowd <production or page>...` | the same film with 1, 2, 4 and 8 processes: what grows with their number is done again by each. On 8 cores only the last of these opens the page once for all | 1 min a film |
 | `tools/found [name...]` | what `check` says the engine cannot do, for the 70 productions | 5 min for all |
-| `tools/package` | `dist/bloodmotion/`, the folder to ship | 5 s |
+| `tools/package [folder]` | `dist/bloodmotion/`, the folder to ship, and with a folder the archive of a release | 5 s |
+| `tools/host` | makes a checkout fit for Linux on arm64 or macOS: the C parts and, on arm64, JavaScriptCore | 5 s |
 | `tools/look <out.png> <name:k>...` | ours, Chrome and the difference for picture k of a production | 10 s |
 | `tools/compare <ours.mp4> <hyperframes.mp4>` | pictures and sound of two films | 20 s |
 | `tools/sound [effects, mixes, exact, clock] [name...]` | every sound effect against HyperFrames' own code in Chrome, small whole mixes against its stored sound (`exact`: before the encoder, needs `PCM=<folder>` from `--hf`), and how long a mix takes | 1 min |
@@ -76,6 +77,13 @@ A change to `dom/prelude.js`, `hf/` or `gl/webgl.js` has to be turned into Blood
 `js/jsc.c` is linked from `js/vendor/lib/libkjs.a`, `gl/gl.c` from `gl/lib/libkgl.a`. After a change run `sh js/vendor/build.sh` or `sh gl/build.sh`, or nothing changes and nothing says so. Both libraries are in git: commit them with their source.
 
 A change that makes things faster also needs the same pictures with and without `--full`, which draws every frame from nothing.
+
+## Platforms and releases
+
+- Linux on x86-64 and arm64 and macOS on Apple silicon are built from one source. Windows runs the Linux program through WSL2 (`install.ps1`).
+- `js/jsc.c` holds what differs. macOS brings JavaScriptCore itself and asks other functions for the stack, so `js/stack.c` puts others in their place with `__interpose`. That has to be a library: macOS passes over it in the program itself. A copy of a process that used Apple's frameworks may not go on, so there every copy starts the program again (`begin_anew`), and `kgl_splits` says no.
+- Commands for the shell have to work with the tools of macOS too: no `mv -t`, no `readlink -f`, no `/proc`. The program's own path comes from `kilat.js.program()`.
+- `.github/workflows/build.yml` builds, tests the archive and installs it on empty machines. `ci.yml` runs it for `dev` and pull requests, `release.yml` for a new `VERSION` on `main`.
 
 ## The report of what is not supported
 
