@@ -70,7 +70,7 @@ fn render_batch(o: Order, args: Vec<str>) -> bool needs { std.sys.Fs, std.sys.En
             std.sys.Fs.write("$work/$next.json", bytes_of(values))?
             write_list(ask(mut p, "row($next,'running',${now_ms()})")?, list)?
             if !o.quiet && !o.json { std.sys.Stdio.eprintln("row $next: $to") }
-            if kilat.media.Stream.open("exec \"$$(readlink /proc/$$PPID/exe)\" render$words --quiet --variables-file ${kilat.media.quoted("$work/$next.json")} -o ${kilat.media.quoted(to)} 2>&1", "r") is .Some(s) { running.push(Task { row: next, out: to, from: std.perf.now_ns(), stream: s }) }
+            if kilat.media.Stream.open("exec ${kilat.media.quoted(kilat.js.program())} render$words --quiet --variables-file ${kilat.media.quoted("$work/$next.json")} -o ${kilat.media.quoted(to)} 2>&1", "r") is .Some(s) { running.push(Task { row: next, out: to, from: std.perf.now_ns(), stream: s }) }
             next += 1
         }
         if running.len() == 0 { break }

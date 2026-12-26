@@ -1,0 +1,10 @@
+name: ci
+on: { push: { branches: ['try/**'] } }
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - { uses: actions/download-artifact@v8, with: { name: bloodmotion-ubuntu-24.04, path: files, run-id: 51926570369, github-token: "${{ github.token }}" } }
+      - { shell: pwsh, run: './tests/install.ps1 -Files "$PWD/files"' }
