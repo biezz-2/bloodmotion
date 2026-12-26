@@ -36,15 +36,44 @@ fn Order.hw_backend(o: Order, s: Shape) -> str {
 fn Order.hw_input_prefix(o: Order, s: Shape) -> str {
     if o.hw_backend(s) == "vaapi" { "-init_hw_device vaapi=va:${kilat.media.quoted(o.vaapi_dev)} -filter_hw_device va " } else { "" }
 }
+/// Pure parser for `vainfo` output: true when the codec profile exposes `VAEntrypointEncSlice` (or `EncSliceLP`).
+pub fn vaapi_info_supports(info: str, codec: str) -> bool {
+    let want = if codec == "h265" { "VAProfileHEVC" } else { "VAProfileH264" }
+    for line in info.split("\n") {
+        if line.contains(want) && line.contains("VAEntrypointEncSlice") { return true }
+    }
+    false
+}
+/// Runs a 1-frame null encode with ffmpeg to verify that a hardware backend can actually initialize on this host.
+pub fn probe_hw_encoder(backend: str, codec: str, vaapi_dev: str) -> bool needs { kilat.media.Pipe } {
+    let c = if codec == "h265" { "hevc" } else { "h264" }
+    let cmd = match backend {
+        "nvenc" => "ffmpeg -v error -nostdin -f lavfi -i color=c=black:s=128x128:r=1:d=1 -frames:v 1 -c:v ${c}_nvenc -pix_fmt yuv420p -f null - >/dev/null 2>&1 && echo ok",
+        "vaapi" => "ffmpeg -v error -nostdin -init_hw_device vaapi=va:${kilat.media.quoted(vaapi_dev)} -filter_hw_device va -f lavfi -i color=c=black:s=128x128:r=1:d=1 -frames:v 1 -vf format=nv12,hwupload -c:v ${c}_vaapi -f null - >/dev/null 2>&1 && echo ok",
+        "qsv" => "ffmpeg -v error -nostdin -f lavfi -i color=c=black:s=128x128:r=1:d=1 -frames:v 1 -c:v ${c}_qsv -pix_fmt nv12 -f null - >/dev/null 2>&1 && echo ok",
+        _ => ""
+    }
+    if cmd == "" { return false }
+    kilat.media.output(cmd).trim() == "ok"
+}
+/// Checks whether `vaapi_dev` exposes a usable VAAPI encode entrypoint for `codec` ("h264" or "h265").
+pub fn vaapi_can_encode(codec: str, vaapi_dev: str) -> bool needs { std.sys.Fs, kilat.media.Pipe } {
+    if !((try std.sys.Fs.exists(vaapi_dev)).ok() ?? false) { return false }
+    if kilat.media.output("command -v vainfo 2>/dev/null").trim() != "" {
+        let info = kilat.media.output("vainfo --display drm --device ${kilat.media.quoted(vaapi_dev)} 2>/dev/null")
+        if !vaapi_info_supports(info, codec) { return false }
+    }
+    probe_hw_encoder("vaapi", codec, vaapi_dev)
+}
 /// Detects the first usable hardware encoder on this host: NVENC, then VAAPI, then QSV.
 pub fn detect_hw(codec: str, vaapi_dev: str) -> str needs { std.sys.Fs, kilat.media.Pipe } {
     let has = kilat.media.output("ffmpeg -v error -hide_banner -encoders 2>/dev/null")
     let c = if codec == "h265" { "hevc" } else { "h264" }
     let has_nv = ((try std.sys.Fs.exists("/dev/nvidia0")).ok() ?? false) || ((try std.sys.Fs.exists("/dev/dxg")).ok() ?? false)
-    if has_nv && has.contains(" ${c}_nvenc ") { return "nvenc" }
+    if has_nv && has.contains(" ${c}_nvenc ") && probe_hw_encoder("nvenc", codec, vaapi_dev) { return "nvenc" }
     let has_dri = (try std.sys.Fs.exists(vaapi_dev)).ok() ?? false
-    if has_dri && has.contains(" ${c}_vaapi ") { return "vaapi" }
-    if has_dri && has.contains(" ${c}_qsv ") { return "qsv" }
+    if has_dri && has.contains(" ${c}_vaapi ") && vaapi_can_encode(codec, vaapi_dev) { return "vaapi" }
+    if has_dri && has.contains(" ${c}_qsv ") && probe_hw_encoder("qsv", codec, vaapi_dev) { return "qsv" }
     ""
 }
 
@@ -172,4 +201,11 @@ test "hardware encoders above draft" {
     assert enc_qsv.contains("-c:v hevc_qsv") && enc_qsv.contains("-preset slower") && enc_qsv.contains("-global_quality 15") && enc_qsv.contains("-pix_fmt nv12")
     let qsv444 = Order { codec: "h264", quality: "standard", hw: "qsv", chroma: "444" }
     assert qsv444.encoder(s, "1").contains("-c:v libx264")
+    // VAAPI entrypoint parser rejects decode-only (VLD) drivers and accepts EncSlice / EncSliceLP.
+    let vld_only = "      VAProfileH264Main : VAEntrypointVLD\n      VAProfileH264High : VAEntrypointVLD\n"
+    assert !vaapi_info_supports(vld_only, "h264")
+    assert !vaapi_info_supports(vld_only, "h265")
+    let with_enc = "      VAProfileH264High : VAEntrypointEncSlice\n      VAProfileHEVCMain : VAEntrypointEncSliceLP\n"
+    assert vaapi_info_supports(with_enc, "h264")
+    assert vaapi_info_supports(with_enc, "h265")
 }
