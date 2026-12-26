@@ -9,6 +9,9 @@ runs:
         if [ "$RUNNER_OS" = macOS ]; then
           export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
           brew install -q coreutils ffmpeg
+          # The same fonts as on Linux, where the pictures were made.
+          mkdir -p ~/.local/share/fonts; while read -r sum url; do f=$RUNNER_TEMP/${url##*/}; curl -fsSL --retry 5 -o "$f" "http://archive.ubuntu.com/ubuntu/pool/$url"
+            echo "$sum  $f" | shasum -a 512 -c - > /dev/null; mkdir "$f.d"; tar -xOf "$f" 'data.tar.*' | tar -xf - -C "$f.d"; cp -R "$f.d/usr/share/fonts" ~/.local/share/fonts/"$(basename "$f" .deb)"; done < .github/fonts.sha512
         else
           sudo apt-get update -q; sudo apt-get install -qy --no-install-recommends clang patchelf libatomic1 libicu74 libglib2.0-0t64 \
             ffmpeg libegl1 libgles2 libgl1-mesa-dri fonts-dejavu-core fonts-dejavu-mono fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation fonts-noto-color-emoji fonts-tlwg-loma-otf fonts-unifont fonts-urw-base35 fonts-wqy-zenhei
@@ -29,5 +32,6 @@ runs:
       run: |
         tools/host
         # Unit tests start without our search path, so the library has to be where the system looks.
-        if [ "$RUNNER_OS" = Linux ]; then sudo ln -sf "$PWD/js/vendor/jsc/libjavascriptcoregtk-4.1.so" "/usr/lib/$(uname -m)-linux-gnu/libjavascriptcoregtk-4.1.so.0"; sudo ldconfig; fi
+        if [ "$RUNNER_OS" = Linux ]; then sudo ln -sf "$PWD/js/vendor/jsc/libjavascriptcoregtk-4.1.so" "/usr/lib/$(uname -m)-linux-gnu/libjavascriptcoregtk-4.1.so.0"; sudo ldconfig
+        else sudo mkdir -p /usr/local/lib; sudo cp js/vendor/lib/libkstack.dylib /usr/local/lib/; fi
         blood pkg fetch

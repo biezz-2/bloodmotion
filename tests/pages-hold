@@ -1,6 +1,11 @@
 #!/bin/bash
-# pages-hold: after tools/pages on a machine of GitHub. Fails when a page fell below what tests/pages.txt says. Other processors move a number a little, so a fall of 0.002 passes.
+# pages-hold: after tools/pages on a machine of GitHub. Fails when a page fell below what tests/pages.txt says, and leaves its picture in out/fell. Other processors move a number a little, so a fall of 0.002 passes.
 cd "$(dirname "$0")/.."
 # Their pictures show fonts that were installed by hand where Chrome made them: Unbounded and Plus Jakarta Sans.
 free="fonts-of-the-user letters-of-a-drawing-in-a-layer font-families font-fallback text-lines"
-awk -v free="$free" 'BEGIN { split(free, f, " "); for (i in f) skip[f[i]] = 1 } NR==FNR { was[$1] = $2; next } ($1 in was) && !($1 in skip) { n++; if ($2 < was[$1] - .002) { bad++; print "fell:", $1, was[$1], "->", $2 } } END { print n + 0, "pages looked at,", bad + 0, "fell"; exit bad > 0 || n < 200 }' tests/pages.txt out/pages.txt
+# No WebGL on macOS yet. Color grading and three.js draw with it too.
+[ "$(uname)" != Darwin ] || free="$free webgl-effects webgl-features webgl-materials webgl-pictures-and-shapes gap-shader-derivatives gap-multi-draw canvas-video video-graded seek-three"
+awk -v free="$free" 'BEGIN { split(free, f, " "); for (i in f) skip[f[i]] = 1 } NR==FNR { was[$1] = $2; next } ($1 in was) && !($1 in skip) { n++; if ($2 < was[$1] - .002) { bad++; print "fell:", $1, was[$1], "->", $2 } } END { print n + 0, "pages looked at,", bad + 0, "fell"; exit bad > 0 || n < 200 }' tests/pages.txt out/pages.txt > out/held; r=$?; cat out/held
+mkdir -p out/fell; awk '/^fell:/ { print $2 }' out/held | head -40 | while read -r n; do
+  t=$(grep -o '<!-- at [0-9.]* -->' "tests/pages/$n.html" | head -1 | tr -cd '0-9.'); "${APP:-out/bloodmotion}" "$PWD/tests/pages/$n.html" --at "${t:-0}" --out "out/fell/$n" > /dev/null 2>&1 < /dev/null
+  ffmpeg -nostdin -v error -y -i "out/fell/$n-0.ppm" "out/fell/$n.png"; rm -f "out/fell/$n-0.ppm"; done; exit $r

@@ -49,8 +49,7 @@ pub fn snapshot(o: Order) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.ta
 }
 /// Draws a contact sheet with this engine: a small page without scripts.
 fn draw_sheet(dir: str, name: str, w: u64, h: u64, html: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.Tasks, kilat.media.Pipe, kilat.js.Vm } fails { std.sys.IoError } {
-    let p = kilat.dom.Page.open(dir, w.to_f32(), h.to_f32())
-    p.files.pack = font_pack()
+    let p = kilat.dom.Page.open(dir, font_pack(), w.to_f32(), h.to_f32())
     p.load(html)
     p.layout()
     p.record()

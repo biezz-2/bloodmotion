@@ -10,7 +10,7 @@ Package {
         macos: Link {
             lib_dirs: ["vendor/lib"]
             libs: ["kjs", "kstack"]
-            ld_flags: ["-Wl,-rpath,@loader_path/lib", "-Wl,-rpath,vendor/lib"]
+            ld_flags: ["-Wl,-rpath,@loader_path/lib", "-Wl,-rpath,/usr/local/lib"]
             frameworks: ["JavaScriptCore"]
         }
     }

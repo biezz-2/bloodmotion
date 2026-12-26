@@ -2,7 +2,7 @@
 param([string]$Files)
 $ErrorActionPreference = 'Stop'; $env:WSL_UTF8 = '1'
 wsl.exe --install -d Ubuntu-24.04 --no-launch; if ($LASTEXITCODE) { throw 'WSL could not install Ubuntu' }
-ubuntu2404.exe install --root 2>$null; wsl.exe --set-default Ubuntu-24.04
+wsl.exe --set-default Ubuntu-24.04
 wsl.exe -- sh -c 'apt-get update -q > /dev/null && apt-get install -qy --no-install-recommends ffmpeg curl ca-certificates > /dev/null'; if ($LASTEXITCODE) { throw 'no ffmpeg in WSL' }
 if ($Files) {
   $env:BLOODMOTION_FROM = 'file://' + (wsl.exe -- wslpath -a ($Files -replace '\\', '/')).Trim()

@@ -74,7 +74,8 @@ pub struct Page {
     priv dark: Vec<u32>
 }
 
-pub fn Page.open(base: str, vw: f32, vh: f32) -> Page needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } { Page.of(base, vw, vh, Fonts.open()) }
+/// `pack` is the folder of the font pack.
+pub fn Page.open(base: str, pack: str, vw: f32, vh: f32) -> Page needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } { let p = Page.of(base, vw, vh, Fonts.open(pack)); p.files.pack = pack.clone(); p }
 fn Page.of(base: str, vw: f32, vh: f32, move fonts: Fonts) -> Page {
     Page {
         doc: Doc.new(), cascade: Cascade.new(vw, vh), lay: Layout.new(vw, vh), fonts: move fonts, files: Files { base: base.clone(), blobs: [], made: Map.new() }, paint: Painter.new()
