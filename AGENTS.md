@@ -212,7 +212,7 @@ Pictures
 - the choice of smaller picture levels under half size, tiles whose gradient is scaled differently in x and y
 
 Export
-- HLS, HDR, encoding on a graphics card
+- HLS, HDR
 - `check` has no lint, no motion assertions, no craft findings except blank stretches, no search for faces under text. `tests/export/README.md` lists what differs from HyperFrames, word by word
 - `check` finds what lies under a point by boxes, not by shapes or rounded corners
 - a few films are not the same to the last byte from one run to the next (`tools/twice`): single pixels are one level off, depending on which copy drew a frame, and the encoder of drafts then chooses other blocks. The frames differ by 45 to 80 dB
