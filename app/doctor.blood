@@ -24,6 +24,13 @@ pub fn doctor(json: bool) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Stdio
     let more: Vec<str> = []
     for x in ["libx265", "libvpx-vp9", "libopus", "prores_ks", "gif", "png", "mjpeg"] { if !has.contains(" $x ") { more.push(x.clone()) } }
     v.push(Fact { name: "Other encoders", ok: more.len() == 0, detail: if more.len() == 0 { "H.265, VP9, Opus, ProRes, GIF, PNG, JPEG" } else { "ffmpeg has no ${std.text.join(more, ", ")}" }, hint: "Only needed for --codec h265, --format webm, mov, gif, png-sequence and for snapshot.", optional: true })
+    let hw_have: Vec<str> = []
+    for x in ["h264_nvenc", "hevc_nvenc", "h264_vaapi", "hevc_vaapi", "h264_qsv", "hevc_qsv"] { if has.contains(" $x ") { hw_have.push(x.clone()) } }
+    let dev_have: Vec<str> = []
+    for d in ["/dev/nvidia0", "/dev/dxg", "/dev/dri/renderD128"] { if (try std.sys.Fs.exists(d)).ok() ?? false { dev_have.push(d.clone()) } }
+    let hw_ok = hw_have.len() > 0 && dev_have.len() > 0
+    let hw_detail = if hw_ok { "${std.text.join(hw_have, ", ")} (${std.text.join(dev_have, ", ")})" } else if hw_have.len() > 0 { "${std.text.join(hw_have, ", ")} in ffmpeg, no GPU device node" } else { "none found in ffmpeg" }
+    v.push(Fact { name: "Hardware encoders", ok: hw_ok, detail: hw_detail, hint: "Optional. Needed only for --hw-encoder nvenc|vaapi|qsv or --gpu.", optional: true })
     let pack = font_pack()
     let there = (try std.sys.Fs.exists("$pack/names.json")).ok() ?? false
     v.push(Fact { name: "Fonts", ok: there, detail: if there { "font pack in $pack" } else { "no font pack at $pack" }, hint: "Keep the folder fonts/ next to the program, or set KILAT_FONTS.", optional: false })
